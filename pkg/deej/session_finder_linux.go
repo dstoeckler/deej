@@ -12,7 +12,7 @@ import (
 
 type paSessionFinder struct {
 	logger *zap.SugaredLogger
-	client *proto.Client
+	client pulseRequester
 	conn   net.Conn
 }
 
@@ -72,12 +72,12 @@ func (sf *paSessionFinder) audioSessions(server proto.GetServerInfoReply, sinks 
 		name := pulseName(sink.Device, sink.SinkName, sink.Properties)
 		sessions = append(sessions, newMasterSession(sf.logger, sf.client, sink.SinkIndex, sink.Channels, true, name))
 		if sink.SinkName == server.DefaultSinkName {
-			sessions = append(sessions, newMasterSession(sf.logger, sf.client, sink.SinkIndex, sink.Channels, true, masterSessionName))
+			sessions = append(sessions, newMasterSession(sf.logger, sf.client, proto.Undefined, 0, true, masterSessionName))
 		}
 	}
 	for _, source := range sources {
 		if source.SourceName == server.DefaultSourceName {
-			sessions = append(sessions, newMasterSession(sf.logger, sf.client, source.SourceIndex, source.Channels, false, inputSessionName))
+			sessions = append(sessions, newMasterSession(sf.logger, sf.client, proto.Undefined, 0, false, inputSessionName))
 		}
 		if source.MonitorSourceName != "" {
 			continue
@@ -85,15 +85,35 @@ func (sf *paSessionFinder) audioSessions(server proto.GetServerInfoReply, sinks 
 		name := pulseName(source.Device, source.SourceName, source.Properties) + " (input)"
 		sessions = append(sessions, newMasterSession(sf.logger, sf.client, source.SourceIndex, source.Channels, false, name))
 	}
+	clients := make(map[uint32]proto.PropList)
 	for _, stream := range streams {
-		for _, property := range []string{"application.process.binary", "application.id", "application.name"} {
-			if value, ok := stream.Properties[property]; ok && value.String() != "" {
-				sessions = append(sessions, newPASession(sf.logger, sf.client, stream.SinkInputIndex, stream.Channels, value.String()))
-				break
+		name := pulseApplicationName(stream.Properties)
+		if name == "" && stream.ClientIndex != proto.Undefined {
+			// Native PipeWire streams can expose the application identity only on their client.
+			properties, known := clients[stream.ClientIndex]
+			if !known {
+				var reply proto.GetClientInfoReply
+				if err := sf.client.Request(&proto.GetClientInfo{ClientIndex: stream.ClientIndex}, &reply); err == nil {
+					properties = reply.Properties
+				}
+				clients[stream.ClientIndex] = properties
 			}
+			name = pulseApplicationName(properties)
+		}
+		if name != "" {
+			sessions = append(sessions, newPASession(sf.logger, sf.client, stream.SinkInputIndex, stream.Channels, name))
 		}
 	}
 	return sessions
+}
+
+func pulseApplicationName(properties proto.PropList) string {
+	for _, key := range []string{"application.process.binary", "application.id", "application.name"} {
+		if value, ok := properties[key]; ok && value.String() != "" {
+			return value.String()
+		}
+	}
+	return ""
 }
 
 func pulseName(description, fallback string, properties proto.PropList) string {

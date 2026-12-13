@@ -32,6 +32,7 @@ type CanonicalConfig struct {
 	NoiseReductionLevel string
 	usbVendorID         uint16
 	usbProductID        uint16
+	analogReadMax       int
 
 	logger             *zap.SugaredLogger
 	notifier           Notifier
@@ -47,6 +48,7 @@ type CanonicalConfig struct {
 
 const (
 	userConfigFilepath = "config.yaml"
+	envConfigFilepath  = "DEEJ_CONFIG"
 	internalConfigName = "preferences"
 
 	configType = "yaml"
@@ -56,6 +58,7 @@ const (
 	configKeyCOMPort             = "com_port"
 	configKeyBaudRate            = "baud_rate"
 	configKeyNoiseReductionLevel = "noise_reduction"
+	configKeyAnalogReadMax       = "analog_read_max"
 
 	defaultCOMPort  = "COM4"
 	defaultBaudRate = 9600
@@ -88,12 +91,21 @@ func NewConfig(logger *zap.SugaredLogger, notifier Notifier) (*CanonicalConfig, 
 
 	// distinguish between the user-provided config (config.yaml) and the internal config (logs/preferences.yaml)
 	userConfig := viper.New()
-	userConfig.SetConfigFile(userConfigFilepath)
+	filename := os.Getenv(envConfigFilepath)
+	if filename == "" {
+		filename = userConfigFilepath
+	}
+	filename, err := filepath.Abs(filename)
+	if err != nil {
+		return nil, fmt.Errorf("resolve user config path: %w", err)
+	}
+	userConfig.SetConfigFile(filename)
 
 	userConfig.SetDefault(configKeySliderMapping, map[string][]string{})
 	userConfig.SetDefault(configKeyInvertSliders, false)
 	userConfig.SetDefault(configKeyCOMPort, defaultCOMPort)
 	userConfig.SetDefault(configKeyBaudRate, defaultBaudRate)
+	userConfig.SetDefault(configKeyAnalogReadMax, maxSliderReading)
 
 	internalConfig := viper.New()
 	internalConfig.SetConfigName(internalConfigName)
@@ -113,7 +125,8 @@ func (cc *CanonicalConfig) Load() error {
 	cc.lock.Lock()
 	defer cc.lock.Unlock()
 
-	cc.logger.Debugw("Loading config", "path", userConfigFilepath)
+	filename := cc.userConfig.ConfigFileUsed()
+	cc.logger.Debugw("Loading config", "path", filename)
 
 	// load the user config
 	if err := cc.userConfig.ReadInConfig(); err != nil {
@@ -122,7 +135,7 @@ func (cc *CanonicalConfig) Load() error {
 		// if the error is yaml-format-related, show a sensible error. otherwise, show 'em to the logs
 		if strings.Contains(err.Error(), "yaml:") {
 			cc.notifier.Notify("Invalid configuration!",
-				fmt.Sprintf("Please make sure %s is in a valid YAML format.", userConfigFilepath))
+				fmt.Sprintf("Please make sure %s is in a valid YAML format.", filename))
 		} else {
 			cc.notifier.Notify("Error loading configuration!", "Please check deej's logs for more details.")
 		}
@@ -179,6 +192,7 @@ type serialSettings struct {
 	usbProductID   uint16
 	invert         bool
 	noiseReduction string
+	analogReadMax  int
 }
 
 func (cc *CanonicalConfig) serialSettings() serialSettings {
@@ -191,6 +205,7 @@ func (cc *CanonicalConfig) serialSettings() serialSettings {
 		usbProductID:   cc.usbProductID,
 		invert:         cc.InvertSliders,
 		noiseReduction: cc.NoiseReductionLevel,
+		analogReadMax:  cc.analogReadMax,
 	}
 }
 
@@ -198,6 +213,12 @@ func (cc *CanonicalConfig) sliderMapping() *sliderMap {
 	cc.lock.RLock()
 	defer cc.lock.RUnlock()
 	return cc.SliderMapping
+}
+
+func (cc *CanonicalConfig) filePath() string {
+	cc.lock.RLock()
+	defer cc.lock.RUnlock()
+	return cc.userConfig.ConfigFileUsed()
 }
 
 // SubscribeToChanges allows external components to receive updates when the config is reloaded
@@ -213,9 +234,7 @@ func (cc *CanonicalConfig) SubscribeToChanges() chan bool {
 // WatchConfigFileChanges starts watching for configuration file changes
 // and attempts reloading the config when they happen
 func (cc *CanonicalConfig) WatchConfigFileChanges() {
-	cc.lock.RLock()
-	filename := cc.userConfig.ConfigFileUsed()
-	cc.lock.RUnlock()
+	filename := cc.filePath()
 
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
@@ -246,9 +265,6 @@ func (cc *CanonicalConfig) WatchConfigFileChanges() {
 				return
 			}
 			if sameConfigFile(event.Name, filename) && event.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename) != 0 {
-				if reload != nil && !timer.Stop() {
-					<-timer.C
-				}
 				timer.Reset(debounce)
 				reload = timer.C
 			}
@@ -298,6 +314,10 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 	if err != nil {
 		return err
 	}
+	analogReadMax, err := strconv.Atoi(cc.userConfig.GetString(configKeyAnalogReadMax))
+	if err != nil || analogReadMax < 1 || analogReadMax > 65535 {
+		return fmt.Errorf("%s must be an integer between 1 and 65535", configKeyAnalogReadMax)
+	}
 
 	cc.SliderMapping = sliderMapFromConfigs(
 		userMapping,
@@ -325,6 +345,7 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 	cc.InvertSliders = cc.userConfig.GetBool(configKeyInvertSliders)
 	cc.NoiseReductionLevel = cc.userConfig.GetString(configKeyNoiseReductionLevel)
 	cc.usbVendorID, cc.usbProductID = vendorID, productID
+	cc.analogReadMax = analogReadMax
 
 	cc.logger.Debug("Populated config fields from vipers")
 

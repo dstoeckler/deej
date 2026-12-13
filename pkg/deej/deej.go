@@ -94,7 +94,7 @@ func (d *Deej) Initialize() error {
 func (d *Deej) InitializeContext(ctx context.Context) error {
 	d.logger.Debug("Initializing")
 
-	if err := createDefaultConfig(userConfigFilepath); err != nil {
+	if err := createDefaultConfig(d.config.filePath()); err != nil {
 		return fmt.Errorf("create default configuration: %w", err)
 	}
 

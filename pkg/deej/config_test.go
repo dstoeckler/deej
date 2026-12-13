@@ -56,15 +56,18 @@ func TestDefaultConfigAndFailedReload(t *testing.T) {
 
 func TestConfigWatcherReloadsReplacementFile(t *testing.T) {
 	dir := t.TempDir()
-	filename := filepath.Join(dir, userConfigFilepath)
-	if err := createDefaultConfig(filename); err != nil {
-		t.Fatal(err)
-	}
+	filename := filepath.Join(dir, "custom.yaml")
+	t.Setenv(envConfigFilepath, filename)
 	config, err := NewConfig(zap.NewNop().Sugar(), silentNotifier{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	config.userConfig.SetConfigFile(filename)
+	if config.filePath() != filename {
+		t.Fatalf("config path = %q, want %q", config.filePath(), filename)
+	}
+	if err := createDefaultConfig(config.filePath()); err != nil {
+		t.Fatal(err)
+	}
 	if err := config.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -114,6 +117,7 @@ com:
   vid: 0x2341
   pid: "0043"
 noise_reduction: off
+analog_read_max: 4095
 active_profile: Gaming
 profiles:
   - name: default
@@ -135,7 +139,7 @@ profiles:
 	if err := config.Load(); err != nil {
 		t.Fatal(err)
 	}
-	want := serialSettings{port: "auto", baudRate: 115200, usbVendorID: 0x2341, usbProductID: 0x0043, noiseReduction: "off"}
+	want := serialSettings{port: "auto", baudRate: 115200, usbVendorID: 0x2341, usbProductID: 0x0043, noiseReduction: "off", analogReadMax: 4095}
 	if got := config.serialSettings(); got != want {
 		t.Errorf("serial settings = %+v, want %+v", got, want)
 	}

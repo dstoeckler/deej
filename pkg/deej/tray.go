@@ -22,7 +22,7 @@ func (d *Deej) initializeTray(run func() error) error {
 		systray.SetTitle("deej")
 		systray.SetTooltip("deej")
 
-		editConfig := systray.AddMenuItem("Edit configuration", "Open config.yaml")
+		editConfig := systray.AddMenuItem("Edit configuration", d.config.filePath())
 		editConfig.SetIcon(icon.EditConfig)
 
 		refreshSessions := systray.AddMenuItem("Re-scan audio sessions", "Manually refresh audio sessions if something's stuck")
@@ -59,7 +59,7 @@ func (d *Deej) initializeTray(run func() error) error {
 						editor = "xdg-open"
 					}
 
-					if err := util.OpenExternal(logger, editor, userConfigFilepath); err != nil {
+					if err := util.OpenExternal(logger, editor, d.config.filePath()); err != nil {
 						logger.Warnw("Failed to open config file for editing", "error", err)
 					}
 

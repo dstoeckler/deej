@@ -75,7 +75,7 @@ deej is written in Go and [distributed](https://github.com/omriharel/deej/releas
 
 ## Slider mapping (configuration)
 
-deej reads [`config.yaml`](./config.yaml) from the directory in which you launch it.
+deej reads [`config.yaml`](./config.yaml) from the directory in which you launch it. Set the `DEEJ_CONFIG` environment variable to use a different YAML file. For Windows hotplug, set it for your Windows user and restart the watcher so both the watcher and the mixer use the same path.
 
 The config file determines which applications (and devices) are mapped to which sliders, and which parameters to use for the connection to the Arduino board, as well as other user preferences.
 
@@ -108,7 +108,7 @@ noise_reduction: default
 - `master` is a special option to control the master volume of the system _(uses the default playback device)_
 - `mic` is a special option to control your microphone's input level _(uses the default recording device)_
 - `deej.unmapped` is a special option to control all apps that aren't bound to any slider ("everything else")
-- On Windows, `deej.current` is a special option to control whichever app is currently in focus
+- `deej.current` controls the focused app on Windows and under the niri compositor on Linux. Start deej with `NIRI_SOCKET` in its environment on Linux. [niri IPC](https://github.com/niri-wm/niri/wiki/IPC)
 - Add `'!discord.exe'` to a list to exclude that app from `deej.current` or `deej.unmapped` on that slider
 - On Windows, you can specify a device's full name, i.e. `Speakers (Realtek High Definition Audio)`, to bind that device's level to a slider. This doesn't conflict with the default `master` and `mic` options, and works for both input and output devices.
   - Be sure to use the full device name, as seen in the menu that comes up when left-clicking the speaker icon in the tray menu
@@ -128,6 +128,8 @@ com:
   vid: 0x1A86
   pid: 0x7523
 ```
+
+Set `analog_read_max` if your firmware sends a different range. The default is `1023` for standard Arduino sketches. Use `4095` for 12-bit readings or `65535` for the [Raspberry Pi Pico MicroPython example](./rpi-pico/deej-3-sliders/main.py).
 
 For multiple layouts, use `profiles` with `active_profile` in place of the top-level `slider_mapping`. Change `active_profile` and save the file to switch mappings. The first profile is selected when `active_profile` is omitted.
 
@@ -177,7 +179,7 @@ In case you prefer watching to reading, Charles from the [**Tech Always**](https
 
 With many different 3D-printed designs being added to our [community showcase](./community.md), it felt right to gather all of them in a Thingiverse collection for you to browse. If you have access to a 3D printer, feel free to use one of the designs in your build.
 
-**[Visit our community-created design collection on Thingiverse!](https://thingiverse.com/omriharel/collections/deej)**
+**[Visit our community-created design collection on Thingiverse!](https://www.thingiverse.com/omriharel/collections/19383159/things)**
 
 > You can also [submit your own](https://discord.gg/nf88NJu) design to be added to the collection. Regardless, if you do upload your design to Thingiverse, _please add a `deej` tag to it so that others can find it more easily_.
 

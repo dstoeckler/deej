@@ -19,3 +19,7 @@ Set `masterIndex` to the zero-based index of your master knob, or to `-1` to giv
 The [rotary sketch](./deej-rotary-controller/deej-rotary-controller.ino) uses the `RotaryEncoder` and `LiquidCrystal I2C` Arduino libraries. Connect encoder A, B and the push button to pins 8, 9 and 7 respectively, with the button wired to ground. Connect the 16×2 display to the board's I²C pins. The sketch uses display address `0x27`. [YaMoef controller](https://github.com/YaMoef/deej/blob/6ee9049/Arduino/deej_controller_no_eeprom/deej_controller_no_eeprom.ino)
 
 Turn to select one of seven channels, press to start editing, turn to adjust the volume, and press again to return to channel selection. Each channel starts at the configured `initialVolume` percentage whenever the controller resets, and the desktop client applies that frame on connection. Map channel numbers 0 through 6 in `config.yaml` and use `noise_reduction: off` for one-percent adjustments.
+
+## Raspberry Pi Pico with MicroPython
+
+The [Pico example](../rpi-pico/deej-3-sliders/main.py) uses three analog inputs on GP26, GP27 and GP28. Wire the potentiometers to 3.3 V and ground with each wiper on its own input. Save the example as `main.py` on a Pico running MicroPython and select its USB serial port in deej. Set `analog_read_max: 65535` and map sliders 0 through 2. Close your MicroPython serial console before starting deej. [Original Pico contribution](https://github.com/omriharel/deej/pull/64)

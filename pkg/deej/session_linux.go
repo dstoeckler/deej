@@ -11,10 +11,14 @@ import (
 // normal PulseAudio volume (100%)
 const maxVolume = 0x10000
 
+type pulseRequester interface {
+	Request(proto.RequestArgs, proto.Reply) error
+}
+
 type paSession struct {
 	baseSession
 
-	client *proto.Client
+	client pulseRequester
 
 	sinkInputIndex    uint32
 	sinkInputChannels byte
@@ -23,7 +27,7 @@ type paSession struct {
 type masterSession struct {
 	baseSession
 
-	client *proto.Client
+	client pulseRequester
 
 	streamIndex    uint32
 	streamChannels byte
@@ -32,7 +36,7 @@ type masterSession struct {
 
 func newPASession(
 	logger *zap.SugaredLogger,
-	client *proto.Client,
+	client pulseRequester,
 	sinkInputIndex uint32,
 	sinkInputChannels byte,
 	processName string,
@@ -55,7 +59,7 @@ func newPASession(
 
 func newMasterSession(
 	logger *zap.SugaredLogger,
-	client *proto.Client,
+	client pulseRequester,
 	streamIndex uint32,
 	streamChannels byte,
 	isOutput bool,
@@ -119,50 +123,51 @@ func (s *paSession) String() string {
 }
 
 func (s *masterSession) GetVolume() float32 {
-	var level float32
-
-	if s.isOutput {
-		request := proto.GetSinkInfo{
-			SinkIndex: s.streamIndex,
-		}
-		reply := proto.GetSinkInfoReply{}
-
-		if err := s.client.Request(&request, &reply); err != nil {
-			s.logger.Warnw("Failed to get session volume", "error", err)
-			return -1
-		}
-
-		level = parseChannelVolumes(reply.ChannelVolumes)
-	} else {
-		request := proto.GetSourceInfo{
-			SourceIndex: s.streamIndex,
-		}
-		reply := proto.GetSourceInfoReply{}
-
-		if err := s.client.Request(&request, &reply); err != nil {
-			s.logger.Warnw("Failed to get session volume", "error", err)
-			return -1
-		}
-
-		level = parseChannelVolumes(reply.ChannelVolumes)
+	endpoint, err := s.readEndpoint()
+	if err != nil {
+		s.logger.Warnw("Failed to get session volume", "error", err)
+		return -1
 	}
+	return parseChannelVolumes(endpoint.volumes)
+}
 
-	return level
+type pulseEndpoint struct {
+	index    uint32
+	channels byte
+	volumes  proto.ChannelVolumes
+}
+
+func (s *masterSession) readEndpoint() (pulseEndpoint, error) {
+	if s.isOutput {
+		var reply proto.GetSinkInfoReply
+		err := s.client.Request(&proto.GetSinkInfo{SinkIndex: s.streamIndex}, &reply)
+		return pulseEndpoint{reply.SinkIndex, reply.Channels, reply.ChannelVolumes}, err
+	}
+	var reply proto.GetSourceInfoReply
+	err := s.client.Request(&proto.GetSourceInfo{SourceIndex: s.streamIndex}, &reply)
+	return pulseEndpoint{reply.SourceIndex, reply.Channels, reply.ChannelVolumes}, err
 }
 
 func (s *masterSession) SetVolume(v float32) error {
 	var request proto.RequestArgs
-
-	volumes := createChannelVolumes(s.streamChannels, v)
+	index, channels := s.streamIndex, s.streamChannels
+	if index == proto.Undefined {
+		endpoint, err := s.readEndpoint()
+		if err != nil {
+			return fmt.Errorf("resolve current default audio device: %w", err)
+		}
+		index, channels = endpoint.index, endpoint.channels
+	}
+	volumes := createChannelVolumes(channels, v)
 
 	if s.isOutput {
 		request = &proto.SetSinkVolume{
-			SinkIndex:      s.streamIndex,
+			SinkIndex:      index,
 			ChannelVolumes: volumes,
 		}
 	} else {
 		request = &proto.SetSourceVolume{
-			SourceIndex:    s.streamIndex,
+			SourceIndex:    index,
 			ChannelVolumes: volumes,
 		}
 	}

@@ -34,6 +34,19 @@ func TestSliderMovesRejectsWholeMalformedFrame(t *testing.T) {
 	}
 }
 
+func TestSliderMovesUsesConfiguredADCRange(t *testing.T) {
+	settings := serialSettings{analogReadMax: 65535}
+	values, events := sliderMoves("0|32768|65535\r\n", nil, settings)
+	if len(events) != 3 || !reflect.DeepEqual(values, []float32{0, 0.5, 1}) {
+		t.Fatalf("unexpected values %v or events %v", values, events)
+	}
+
+	got, events := sliderMoves("65535|65536|0\n", values, settings)
+	if len(events) != 0 || !reflect.DeepEqual(got, []float32{0, 0.5, 1}) {
+		t.Fatalf("out-of-range frame changed state: %v, %v", got, events)
+	}
+}
+
 func TestUSBPortDetectionRejectsAmbiguousMatches(t *testing.T) {
 	ports := []*enumerator.PortDetails{
 		{Name: "COM1", IsUSB: false, VID: "1A86", PID: "7523"},
