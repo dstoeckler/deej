@@ -16,7 +16,7 @@ func WatchUSBController(ctx context.Context, logger *zap.SugaredLogger, update f
 	if err != nil {
 		return err
 	}
-	if err := createDefaultConfig(userConfigFilepath); err != nil {
+	if err := createDefaultConfig(config.filePath()); err != nil {
 		return err
 	}
 	// Keep watching on an invalid config so a subsequent edit can recover.

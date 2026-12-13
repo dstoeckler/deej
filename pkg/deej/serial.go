@@ -39,7 +39,7 @@ type SliderMoveEvent struct {
 	PercentValue float32
 }
 
-var expectedLinePattern = regexp.MustCompile("^\\d{1,4}(\\|\\d{1,4})*\\r?\\n$")
+var expectedLinePattern = regexp.MustCompile("^\\d{1,5}(\\|\\d{1,5})*\\r?\\n$")
 
 const maxSliderReading = 1023
 
@@ -272,12 +272,16 @@ func sliderMoves(line string, previous []float32, settings serialSettings) ([]fl
 	if !expectedLinePattern.MatchString(line) {
 		return previous, nil
 	}
+	maxReading := settings.analogReadMax
+	if maxReading == 0 {
+		maxReading = maxSliderReading
+	}
 
 	fields := strings.Split(strings.TrimRight(line, "\r\n"), "|")
 	readings := make([]int, len(fields))
 	for i, field := range fields {
 		reading, err := strconv.Atoi(field)
-		if err != nil || reading > maxSliderReading {
+		if err != nil || reading > maxReading {
 			return previous, nil
 		}
 		readings[i] = reading
@@ -289,7 +293,7 @@ func sliderMoves(line string, previous []float32, settings serialSettings) ([]fl
 	}
 	var moves []SliderMoveEvent
 	for i, reading := range readings {
-		value := util.NormalizeScalar(float32(reading) / maxSliderReading)
+		value := util.NormalizeScalar(float32(reading) / float32(maxReading))
 		if settings.invert {
 			value = 1 - value
 		}
